@@ -17,6 +17,7 @@ import {
 import type { AiStatus } from "@/lib/client/access";
 import { basename, buildSuffixIndex, fileIcon, isCodeFile, languageOf } from "@/lib/client/files";
 import type { Annotation, Finding, GraphData, Loadable, RepoData, ScanState, Selection, Severity, Tab } from "@/lib/client/types";
+import type { TreeLoader } from "@/lib/client/useRepoTree";
 import { WorkspaceContext, type WorkspaceApi } from "./context";
 import FileTree from "./FileTree";
 import CodeView from "./CodeView";
@@ -120,6 +121,7 @@ function Resizer({ axis, onDrag }: { axis: "x" | "y"; onDrag: (delta: number) =>
 
 interface Props {
   repo: RepoData;
+  tree: TreeLoader;
   ai: AiStatus;
   initialFile?: string | null;
   switchingRef: boolean;
@@ -128,7 +130,7 @@ interface Props {
   onActiveFileChange: (path: string | null) => void;
 }
 
-export default function Workspace({ repo, ai, initialFile, switchingRef, onChangeRef, onHome, onActiveFileChange }: Props) {
+export default function Workspace({ repo, tree, ai, initialFile, switchingRef, onChangeRef, onHome, onActiveFileChange }: Props) {
   const repoRef = useMemo(() => ({ owner: repo.owner, repo: repo.repo, sha: repo.sha }), [repo.owner, repo.repo, repo.sha]);
   const paths = useMemo(() => new Set(repo.files.map((f) => f.path)), [repo.files]);
   const suffixIndex = useMemo(() => buildSuffixIndex(repo.files.map((f) => f.path)), [repo.files]);
@@ -298,6 +300,22 @@ export default function Workspace({ repo, ai, initialFile, switchingRef, onChang
     [paths, openTab, wide],
   );
 
+  // A file linked in the URL can sit in a folder a huge repo has not listed
+  // yet: list that folder, then open the file once it is known.
+  const initialToLoad = useRef(repo.lazy && initialFile && !paths.has(initialFile) ? initialFile : null);
+  const { loadDir } = tree;
+  useEffect(() => {
+    const path = initialToLoad.current;
+    if (path) loadDir(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+  }, [loadDir]);
+  useEffect(() => {
+    const path = initialToLoad.current;
+    if (path && paths.has(path)) {
+      initialToLoad.current = null;
+      openFile(path);
+    }
+  }, [paths, openFile]);
+
   const closeTab = (key: string) => {
     const i = tabs.findIndex((t) => tabKey(t) === key);
     const next = tabs.filter((t) => tabKey(t) !== key);
@@ -438,13 +456,33 @@ export default function Workspace({ repo, ai, initialFile, switchingRef, onChang
     <div className="flex flex-col h-full min-h-0 bg-panel">
       <div className="flex items-center h-10 px-3 border-b border-line text-[11px] uppercase tracking-wider text-muted shrink-0">
         Explorer
-        <span className="ml-auto normal-case tracking-normal tabular-nums">{repo.files.length} files</span>
+        <span className="ml-auto normal-case tracking-normal tabular-nums">
+          {repo.files.length} files{repo.lazy && !repo.complete ? " so far" : ""}
+        </span>
       </div>
       {repo.truncated && (
         <p className="px-3 py-2 text-[11px] text-sev-medium border-b border-line">GitHub truncated this tree; some files are missing.</p>
       )}
+      {repo.lazy && !repo.complete && (
+        <p className="px-3 py-2 text-[11px] text-fg-2 border-b border-line" role="status">
+          {tree.crawl === "crawling"
+            ? `Large repository: listing folders in the background (${repo.dirs?.length ?? 0} to go).`
+            : `Large repository: ${repo.dirs?.length ?? 0} folders load when you open them${
+                tree.crawl === "paused" ? ". Background listing stopped to stay within GitHub's rate limit" : ""
+              }.`}
+        </p>
+      )}
       <div className="flex-1 min-h-0">
-        <FileTree files={repo.files} activePath={activeFile} problems={problems} onOpen={openFile} />
+        <FileTree
+          files={repo.files}
+          dirs={repo.dirs}
+          loadingDirs={tree.loading}
+          failedDirs={tree.failed}
+          onExpandDir={tree.loadDir}
+          activePath={activeFile}
+          problems={problems}
+          onOpen={openFile}
+        />
       </div>
     </div>
   );
@@ -761,7 +799,16 @@ export default function Workspace({ repo, ai, initialFile, switchingRef, onChang
           <span className={`${activeFile ? "" : "ml-auto"} hidden md:inline`}>{`${MOD}P files · ${MOD}B explorer · ${MOD}J panel · ${MOD}I chat`}</span>
         </footer>
 
-        {quickOpen && <QuickOpen files={repo.files} onOpen={(p) => openFile(p)} onClose={() => setQuickOpen(false)} />}
+        {quickOpen && (
+          <QuickOpen
+            files={repo.files}
+            dirs={repo.dirs}
+            loadingDirs={tree.loading}
+            onNeedDir={tree.loadDir}
+            onOpen={(p) => openFile(p)}
+            onClose={() => setQuickOpen(false)}
+          />
+        )}
       </div>
     </WorkspaceContext.Provider>
   );

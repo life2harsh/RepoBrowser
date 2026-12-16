@@ -1,12 +1,18 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { buildTree, fileIcon, dirname, type TreeNode } from "@/lib/client/files";
-import type { FileItem, Severity } from "@/lib/client/types";
+import { dirForQuery } from "@/lib/client/tree";
+import type { DirItem, FileItem, Severity } from "@/lib/client/types";
 import { ChevronRight, Folder, Search } from "../icons";
 
 interface Props {
   files: FileItem[];
+  // Lazily loaded repos: folders not listed yet, and how to list one.
+  dirs?: DirItem[];
+  loadingDirs?: Set<string>;
+  failedDirs?: Set<string>;
+  onExpandDir?: (path: string) => void;
   activePath: string | null;
   problems: Map<string, { count: number; worst: Severity }>;
   onOpen: (path: string) => void;
@@ -29,8 +35,10 @@ function ProblemBadge({ info }: { info?: { count: number; worst: Severity } }) {
   );
 }
 
-function FileTree({ files, activePath, problems, onOpen }: Props) {
-  const tree = useMemo(() => buildTree(files), [files]);
+const NO_DIRS: DirItem[] = [];
+
+function FileTree({ files, dirs = NO_DIRS, loadingDirs, failedDirs, onExpandDir, activePath, problems, onOpen }: Props) {
+  const tree = useMemo(() => buildTree(files, dirs), [files, dirs]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState("");
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -55,13 +63,31 @@ function FileTree({ files, activePath, problems, onOpen }: Props) {
       .slice(0, 300);
   }, [files, query]);
 
-  const toggle = (path: string) =>
+  // A filter typed as a path lists the folders on it that are not loaded yet.
+  const needed = useMemo(() => dirForQuery(query, dirs), [query, dirs]);
+  useEffect(() => {
+    if (!needed || !onExpandDir || failedDirs?.has(needed)) return;
+    const timer = setTimeout(() => onExpandDir(needed), 250);
+    return () => clearTimeout(timer);
+  }, [needed, onExpandDir, failedDirs]);
+
+  // Open folders that are not listed yet get listed (also when opened by
+  // revealing the active file).
+  useEffect(() => {
+    if (!onExpandDir) return;
+    for (const { path } of dirs) {
+      if (expanded.has(path) && !loadingDirs?.has(path) && !failedDirs?.has(path)) onExpandDir(path);
+    }
+  }, [expanded, dirs, loadingDirs, failedDirs, onExpandDir]);
+
+  const toggle = (node: TreeNode) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
+      if (next.has(node.path)) next.delete(node.path);
+      else next.add(node.path);
       return next;
     });
+  };
 
   const renderNode = (node: TreeNode, depth: number): React.ReactNode => {
     const pad = { paddingLeft: 8 + depth * 12 };
@@ -70,7 +96,7 @@ function FileTree({ files, activePath, problems, onOpen }: Props) {
       return (
         <div key={node.path}>
           <button
-            onClick={() => toggle(node.path)}
+            onClick={() => toggle(node)}
             style={pad}
             className="w-full flex items-center gap-1.5 h-7 pr-2 text-left text-[13px] text-fg-2 hover:bg-white/[0.04] hover:text-fg"
             aria-expanded={open}
@@ -80,6 +106,17 @@ function FileTree({ files, activePath, problems, onOpen }: Props) {
             <span className="truncate">{node.name}</span>
           </button>
           {open && node.children.map((c) => renderNode(c, depth + 1))}
+          {open && node.pending && (
+            <div style={{ paddingLeft: 8 + (depth + 1) * 12 + 19 }} className="h-7 flex items-center text-[12px] text-muted">
+              {failedDirs?.has(node.path) ? (
+                <button onClick={() => onExpandDir?.(node.path)} className="underline hover:text-fg-2">
+                  Couldn&apos;t load this folder. Retry
+                </button>
+              ) : (
+                "Loading…"
+              )}
+            </div>
+          )}
         </div>
       );
     }

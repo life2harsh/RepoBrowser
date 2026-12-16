@@ -12,6 +12,12 @@ export interface FileItem {
   size: number;
 }
 
+// A folder that is known but not listed yet (huge repos load lazily).
+export interface DirItem {
+  path: string;
+  sha?: string;
+}
+
 export interface LanguageStat {
   name: string;
   count: number;
@@ -37,6 +43,25 @@ export interface RepoData {
   files: FileItem[];
   truncated: boolean;
   analysis: { languages: LanguageStat[]; totalFiles: number; totalSize: number };
+  sizeKb?: number;
+  // Lazy trees start with the root folder; `dirs` are the folders not listed yet.
+  lazy?: boolean;
+  complete?: boolean;
+  dirs?: DirItem[];
+  // Folders listed one level only, which the crawl lists again with their subtree.
+  partial?: string[];
+  crawl?: { budget: number; reserve: number };
+}
+
+// One folder listing from /api/tree.
+export interface DirListing {
+  path: string;
+  files: FileItem[];
+  dirs: DirItem[];
+  complete: boolean;
+  calls?: number;
+  deferred?: boolean;
+  rate?: { limit: number | null; remaining: number | null; reset: number | null };
 }
 
 export type Loadable<T> =
