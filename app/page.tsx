@@ -7,6 +7,7 @@ import KeyDialog from "@/components/KeyDialog";
 import { loadRepo, OPEN_KEY_SETTINGS_EVENT, storage, store } from "@/lib/client/api";
 import { aiStatus, useAccessInfo, useAiSettings } from "@/lib/client/access";
 import type { RepoData } from "@/lib/client/types";
+import { useRepoTree } from "@/lib/client/useRepoTree";
 
 const RECENT_KEY = "rb:recent";
 
@@ -26,6 +27,7 @@ export default function Home() {
   const [initialFile, setInitialFile] = useState<string | null>(null);
   const activeFile = useRef<string | null>(null);
   const [keyDialog, setKeyDialog] = useState(false);
+  const tree = useRepoTree(repo, setRepo);
   const aiSettings = useAiSettings();
   const accessInfo = useAccessInfo();
   const status = aiStatus(aiSettings, accessInfo, repo ? `${repo.owner}/${repo.repo}` : undefined);
@@ -115,6 +117,7 @@ export default function Home() {
       <Workspace
         key={`${repo.owner}/${repo.repo}@${repo.sha}`}
         repo={repo}
+        tree={tree}
         ai={status}
         initialFile={initialFile}
         switchingRef={switchingRef}

@@ -9,8 +9,11 @@ const MAX_FILES = 600;
 export async function POST(req) {
   try {
     const { owner, repo, sha } = repoParams(await req.json());
-    const graph = await cache.wrap(`${owner}/${repo}@${sha}`, async () => {
-      const { files } = await loadTree(owner, repo, sha);
+    const tree = await loadTree(owner, repo, sha);
+    // A lazily listed tree grows, so key its graph by how much of it is known.
+    const key = `${owner}/${repo}@${sha}${tree.complete ? "" : `#${tree.files.length}`}`;
+    const graph = await cache.wrap(key, async () => {
+      const { files } = tree;
       const code = files.filter((f) => isCodeFile(f.path) && f.size < 200000).map((f) => f.path);
       const hasGoMod = files.some((f) => f.path === "go.mod");
       const contents = await loadFiles(owner, repo, sha, [...code.slice(0, MAX_FILES), ...(hasGoMod ? ["go.mod"] : [])], 16);

@@ -88,26 +88,28 @@ export interface TreeNode {
   path: string;
   children?: TreeNode[];
   size?: number;
+  // A folder of a lazily loaded repo that has not been listed yet.
+  pending?: boolean;
 }
 
-export function buildTree(files: { path: string; size: number }[]): TreeNode[] {
+export function buildTree(files: { path: string; size: number }[], pendingDirs: { path: string }[] = []): TreeNode[] {
   const root: TreeNode = { name: "", path: "", children: [] };
+  // Folder nodes by path, so big trees don't scan siblings for every file.
+  const folders = new Map<string, TreeNode>([["", root]]);
+  const folder = (path: string): TreeNode => {
+    let node = folders.get(path);
+    if (!node) {
+      const i = path.lastIndexOf("/");
+      node = { name: path.slice(i + 1), path, children: [] };
+      folder(i === -1 ? "" : path.slice(0, i)).children!.push(node);
+      folders.set(path, node);
+    }
+    return node;
+  };
+  for (const dir of pendingDirs) folder(dir.path).pending = true;
   for (const file of files) {
-    const parts = file.path.split("/");
-    let node = root;
-    parts.forEach((part, i) => {
-      const path = parts.slice(0, i + 1).join("/");
-      if (i === parts.length - 1) {
-        node.children!.push({ name: part, path, size: file.size });
-        return;
-      }
-      let child = node.children!.find((c) => c.children && c.name === part);
-      if (!child) {
-        child = { name: part, path, children: [] };
-        node.children!.push(child);
-      }
-      node = child;
-    });
+    const i = file.path.lastIndexOf("/");
+    folder(i === -1 ? "" : file.path.slice(0, i)).children!.push({ name: file.path.slice(i + 1), path: file.path, size: file.size });
   }
   const sort = (nodes: TreeNode[]) => {
     nodes.sort((a, b) => Number(!!b.children) - Number(!!a.children) || a.name.localeCompare(b.name));

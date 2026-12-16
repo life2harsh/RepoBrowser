@@ -1,4 +1,4 @@
-import { loadFile, loadTree, repoParams } from "@/lib/github.js";
+import { loadFile, hasFile, repoParams } from "@/lib/github.js";
 import { generateAnnotations } from "@/lib/annotations.js";
 import { sharedCache } from "@/lib/cache.js";
 import { jsonError } from "@/lib/llm.js";
@@ -11,8 +11,7 @@ export async function POST(req) {
     const body = await req.json();
     const { owner, repo, sha } = repoParams(body);
     const { path } = body;
-    const { files } = await loadTree(owner, repo, sha);
-    if (!files.some((f) => f.path === path)) return jsonError("File not found in repository", 404);
+    if (!(await hasFile(owner, repo, sha, path))) return jsonError("File not found in repository", 404);
 
     const key = `${owner}/${repo}@${sha}:${path}`;
     // `peek` only returns what's already cached and never calls the model.

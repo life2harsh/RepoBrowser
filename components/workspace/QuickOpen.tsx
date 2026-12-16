@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { FileItem } from "@/lib/client/types";
+import { useEffect, useMemo, useState } from "react";
+import type { DirItem, FileItem } from "@/lib/client/types";
+import { dirForQuery } from "@/lib/client/tree";
 import { dirname, fileIcon } from "@/lib/client/files";
 import { Search } from "../icons";
 
@@ -24,13 +25,26 @@ function score(path: string, query: string) {
 
 interface Props {
   files: FileItem[];
+  // Lazily loaded repos: folders not listed yet, and how to list one.
+  dirs?: DirItem[];
+  loadingDirs?: Set<string>;
+  onNeedDir?: (path: string) => void;
   onOpen: (path: string) => void;
   onClose: () => void;
 }
 
-export default function QuickOpen({ files, onOpen, onClose }: Props) {
+export default function QuickOpen({ files, dirs, loadingDirs, onNeedDir, onOpen, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+
+  // A query typed as a path ("drivers/net/") lists the folders on it that are
+  // not loaded yet, one level at a time, so files there can match.
+  const needed = useMemo(() => (dirs?.length ? dirForQuery(query, dirs) : null), [query, dirs]);
+  useEffect(() => {
+    if (!needed || !onNeedDir) return;
+    const timer = setTimeout(() => onNeedDir(needed), 250);
+    return () => clearTimeout(timer);
+  }, [needed, onNeedDir]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/\s+/g, "");
@@ -103,6 +117,13 @@ export default function QuickOpen({ files, onOpen, onClose }: Props) {
           ))}
           {results.length === 0 && <li className="px-3 py-3 text-sm text-muted">No matching files.</li>}
         </ul>
+        {!!dirs?.length && (
+          <p className="px-3 py-2 border-t border-line text-[11px] text-muted" role="status">
+            {needed && loadingDirs?.has(needed)
+              ? `Loading ${needed}/…`
+              : `Large repository: ${dirs.length} folders not listed yet. Type a path like ${dirs[0].path}/ to load it.`}
+          </p>
+        )}
       </div>
     </div>
   );
