@@ -1,12 +1,11 @@
 import { loadTree, loadFiles, isCodeFile, repoParams } from "@/lib/github.js";
 import { buildImportGraph } from "@/lib/deps.js";
+import { loadConfigs } from "@/lib/tsconfig.js";
 import { sharedCache } from "@/lib/cache.js";
 import { jsonError } from "@/lib/llm.js";
 
 const cache = sharedCache("graphs", { max: 50, ttl: 24 * 60 * 60 * 1000 });
 const MAX_FILES = 600;
-const MAX_CONFIGS = 50;
-const CONFIG_FILE = /(^|\/)[jt]sconfig[\w.-]*\.json$/;
 
 export async function POST(req) {
   try {
@@ -15,32 +14,25 @@ export async function POST(req) {
       const { files } = await loadTree(owner, repo, sha);
       const code = files.filter((f) => isCodeFile(f.path) && f.size < 200000).map((f) => f.path);
       const hasGoMod = files.some((f) => f.path === "go.mod");
-      // Shallowest first, so root and shared base configs are kept when a repo has many.
-      const configPaths = files
-        .map((f) => f.path)
-        .filter((p) => CONFIG_FILE.test(p))
-        .sort((a, b) => a.split("/").length - b.split("/").length)
-        .slice(0, MAX_CONFIGS);
-      const contents = await loadFiles(
-        owner,
-        repo,
-        sha,
-        [...code.slice(0, MAX_FILES), ...(hasGoMod ? ["go.mod"] : []), ...configPaths],
-        16,
-      );
+      const analysed = code.slice(0, MAX_FILES);
+      // The configs TypeScript would look at for these files, plus everything they extend or reference.
+      const [configs, contents] = await Promise.all([
+        loadConfigs(
+          files.map((f) => f.path),
+          analysed,
+          (paths) => loadFiles(owner, repo, sha, paths, 8),
+        ),
+        loadFiles(owner, repo, sha, [...analysed, ...(hasGoMod ? ["go.mod"] : [])], 16),
+      ]);
 
       const goMod = contents.get("go.mod");
       contents.delete("go.mod");
-      const configs = new Map();
-      for (const path of configPaths) {
-        if (contents.has(path)) configs.set(path, contents.get(path));
-        contents.delete(path);
-      }
-      const { nodes, edges } = buildImportGraph(contents, goMod?.match(/^module\s+(\S+)/m)?.[1], configs);
+      const { nodes, edges, warnings } = buildImportGraph(contents, goMod?.match(/^module\s+(\S+)/m)?.[1], configs);
 
       return {
         nodes,
         edges,
+        warnings,
         analyzedFiles: contents.size,
         totalCodeFiles: code.length,
       };

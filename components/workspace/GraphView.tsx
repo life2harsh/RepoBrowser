@@ -383,6 +383,18 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
       <aside className="w-72 shrink-0 border-l border-line overflow-y-auto hidden xl:block">
         <div className="p-4 border-b border-line text-xs text-muted">
           Analysed {g.analyzedFiles} of {g.totalCodeFiles} source files · {g.edges.length} internal imports
+          {g.warnings && g.warnings.length > 0 && (
+            <details className="mt-2 text-ann-important">
+              <summary className="cursor-pointer">
+                {g.warnings.length} config {g.warnings.length === 1 ? "warning" : "warnings"}: some imports may be missing
+              </summary>
+              <ul className="mt-1 space-y-1 text-muted">
+                {g.warnings.map((w) => (
+                  <li key={w} className="break-words">{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
 
         {selectedFiles.length > 0 && (

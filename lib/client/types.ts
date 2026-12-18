@@ -71,6 +71,7 @@ export interface GraphData {
   edges: { from: string; to: string; typeOnly?: boolean }[];
   analyzedFiles: number;
   totalCodeFiles: number;
+  warnings?: string[];
 }
 
 export interface Dependency {
