@@ -1,5 +1,5 @@
 import { loadTree, loadFiles, isCodeFile, withLineNumbers, repoParams } from "@/lib/github.js";
-import { complete, extractJsonArray, jsonError } from "@/lib/llm.js";
+import { complete, extractJsonArrayWithStats, jsonError } from "@/lib/llm.js";
 import { sharedCache } from "@/lib/cache.js";
 import { resolveAccess } from "@/lib/access.js";
 
@@ -67,7 +67,9 @@ Return a JSON array (empty if nothing is wrong) of:
     ],
   });
   const paths = new Set(batch.map((f) => f.path));
-  return extractJsonArray(reply)
+  const { items, dropped } = extractJsonArrayWithStats(reply);
+  if (dropped) console.warn(`scan: dropped ${dropped} unreadable item(s) from the model reply`);
+  return items
     .filter((f) => paths.has(f.path) && f.title)
     .map((f) => ({
       path: f.path,
