@@ -1,6 +1,7 @@
 import { loadTree, loadFiles, isCodeFile, repoParams, analysisKey } from "@/lib/github.js";
 import { buildImportGraph } from "@/lib/deps.js";
 import { loadConfigs } from "@/lib/tsconfig.js";
+import { selectGraphFiles } from "@/lib/filePriority.js";
 import { sharedCache } from "@/lib/cache.js";
 import { jsonError } from "@/lib/llm.js";
 
@@ -15,18 +16,18 @@ export async function POST(req) {
     const key = analysisKey(owner, repo, sha, tree);
     const graph = await cache.wrap(key, async () => {
       const { files } = tree;
-      const code = files.filter((f) => isCodeFile(f.path) && f.size < 200000).map((f) => f.path);
+      const code = files.filter((f) => isCodeFile(f.path) && f.size < 200000);
       const hasGoMod = files.some((f) => f.path === "go.mod");
-      const analysed = code.slice(0, MAX_FILES);
+      const { paths, skippedFolders, partialFolders } = selectGraphFiles(code, MAX_FILES);
       // The configs TypeScript would look at for these files, plus everything they extend or reference.
       const [configs, contents] = await Promise.all([
         loadConfigs(
           files.map((f) => f.path),
-          analysed,
+          paths,
           (paths) => loadFiles(owner, repo, sha, paths, 8),
           { sizes: new Map(files.map((f) => [f.path, f.size])) },
         ),
-        loadFiles(owner, repo, sha, [...analysed, ...(hasGoMod ? ["go.mod"] : [])], 16),
+        loadFiles(owner, repo, sha, [...paths, ...(hasGoMod ? ["go.mod"] : [])], 16),
       ]);
 
       const goMod = contents.get("go.mod");
@@ -39,6 +40,9 @@ export async function POST(req) {
         warnings,
         analyzedFiles: contents.size,
         totalCodeFiles: code.length,
+        skippedFolders,
+        partialFolders,
+        failedFiles: paths.length - contents.size,
       };
     });
     return Response.json(graph);

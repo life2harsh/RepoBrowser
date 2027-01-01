@@ -191,6 +191,10 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
   }
 
   const g = graph.data;
+  const coverage = [
+    ["Skipped folders", g.skippedFolders],
+    ["Partially included", g.partialFolders],
+  ] as const;
   const nodeById = new Map(layout?.nodes.map((n) => [n.id, n]));
 
   return (
@@ -252,6 +256,29 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
             </button>
           </div>
         </div>
+
+        {(g.skippedFolders.length > 0 || g.partialFolders.length > 0) && (
+          <details className="border-b border-line bg-panel text-xs text-muted">
+            <summary className="cursor-pointer px-4 py-2 hover:text-fg">
+              Folder coverage · {g.skippedFolders.length} skipped · {g.partialFolders.length} partial
+            </summary>
+            <div className="flex gap-4 px-4 pb-3">
+              {coverage.map(([label, folders]) => folders.length > 0 && (
+                <div key={label} className="flex-1 min-w-0">
+                  <p className="mb-1 text-fg">{label}</p>
+                  <div className="max-h-28 overflow-y-auto whitespace-pre-wrap wrap-anywhere font-mono" tabIndex={0}>
+                    {folders.join("\n")}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+        {g.failedFiles > 0 && (
+          <p className="px-4 py-2 text-xs text-sev-medium">
+            Could not load {g.failedFiles} selected {g.failedFiles === 1 ? "file" : "files"}.
+          </p>
+        )}
 
         <div className="relative flex-1 min-h-0 bg-[radial-gradient(circle,_#1c1c20_1px,_transparent_1px)] [background-size:20px_20px]">
           {g.edges.length === 0 ? (
