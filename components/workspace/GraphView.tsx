@@ -258,7 +258,7 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
         </div>
 
         {(g.skippedFolders.length > 0 || g.partialFolders.length > 0) && (
-          <details className="border-b border-line bg-panel text-xs text-muted">
+          <details onToggle={fit} className="border-b border-line bg-panel text-xs text-muted">
             <summary className="cursor-pointer px-4 py-2 hover:text-fg">
               Folder coverage · {g.skippedFolders.length} skipped · {g.partialFolders.length} partial
             </summary>
@@ -266,7 +266,7 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
               {coverage.map(([label, folders]) => folders.length > 0 && (
                 <div key={label} className="flex-1 min-w-0">
                   <p className="mb-1 text-fg">{label}</p>
-                  <div className="max-h-28 overflow-y-auto whitespace-pre-wrap wrap-anywhere font-mono" tabIndex={0}>
+                  <div className="max-h-[min(7rem,20vh)] overflow-y-auto whitespace-pre-wrap wrap-anywhere font-mono" tabIndex={0}>
                     {folders.join("\n")}
                   </div>
                 </div>
@@ -276,7 +276,8 @@ export default function GraphView({ graph, activeFile, onRetry }: Props) {
         )}
         {g.failedFiles > 0 && (
           <p className="px-4 py-2 text-xs text-sev-medium">
-            Could not load {g.failedFiles} selected {g.failedFiles === 1 ? "file" : "files"}.
+            Could not load {g.failedFiles} {g.failedFiles === 1 ? "file" : "files"}.
+            <button onClick={onRetry} className="ml-2 underline">Retry</button>
           </p>
         )}
 

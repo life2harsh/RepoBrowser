@@ -1,7 +1,7 @@
 import { loadTree, loadFiles, isCodeFile, repoParams, analysisKey } from "@/lib/github.js";
 import { buildImportGraph } from "@/lib/deps.js";
 import { loadConfigs } from "@/lib/tsconfig.js";
-import { selectGraphFiles } from "@/lib/filePriority.js";
+import { selectGraphFiles, graphContents, folderCoverage } from "@/lib/filePriority.js";
 import { sharedCache } from "@/lib/cache.js";
 import { jsonError } from "@/lib/llm.js";
 
@@ -18,20 +18,21 @@ export async function POST(req) {
       const { files } = tree;
       const code = files.filter((f) => isCodeFile(f.path) && f.size < 200000);
       const hasGoMod = files.some((f) => f.path === "go.mod");
-      const { paths, skippedFolders, partialFolders } = selectGraphFiles(code, MAX_FILES);
+      const analysed = selectGraphFiles(code, MAX_FILES);
+      const paths = hasGoMod ? [...analysed, "go.mod"] : analysed;
       // The configs TypeScript would look at for these files, plus everything they extend or reference.
-      const [configs, contents] = await Promise.all([
+      const [configs, loaded] = await Promise.all([
         loadConfigs(
           files.map((f) => f.path),
-          paths,
+          analysed,
           (paths) => loadFiles(owner, repo, sha, paths, 8),
           { sizes: new Map(files.map((f) => [f.path, f.size])) },
         ),
-        loadFiles(owner, repo, sha, [...paths, ...(hasGoMod ? ["go.mod"] : [])], 16),
+        loadFiles(owner, repo, sha, paths, 16),
       ]);
 
-      const goMod = contents.get("go.mod");
-      contents.delete("go.mod");
+      const goMod = loaded.get("go.mod");
+      const contents = graphContents(code, loaded);
       const { nodes, edges, warnings } = buildImportGraph(contents, goMod?.match(/^module\s+(\S+)/m)?.[1], configs);
 
       return {
@@ -40,11 +41,10 @@ export async function POST(req) {
         warnings,
         analyzedFiles: contents.size,
         totalCodeFiles: code.length,
-        skippedFolders,
-        partialFolders,
-        failedFiles: paths.length - contents.size,
+        ...folderCoverage(code, contents),
+        failedFiles: paths.length - loaded.size,
       };
-    });
+    }, (result) => result.failedFiles === 0);
     return Response.json(graph);
   } catch (error) {
     console.error("POST /api/graph:", error);
