@@ -1,3 +1,4 @@
+import { priority } from "@/lib/filePriority.js";
 import { loadTree, loadFiles, isCodeFile, withLineNumbers, repoParams, analysisKey } from "@/lib/github.js";
 import { complete, extractJsonArrayWithStats, jsonError } from "@/lib/llm.js";
 import { sharedCache } from "@/lib/cache.js";
@@ -9,20 +10,6 @@ const BATCH_CHARS = 45000;
 const CONCURRENCY = 3;
 const SEVERITIES = new Set(["critical", "high", "medium", "low"]);
 const CATEGORIES = new Set(["bug", "security", "performance", "maintainability"]);
-
-// Prefers entry points and code that handles input, auth, data or money.
-function priority(path, size) {
-  const p = path.toLowerCase();
-  let score = 0;
-  if (/(^|\/)(test|tests|__tests__|spec|e2e|fixtures?|examples?|docs?)\//.test(p) || /\.(test|spec)\./.test(p)) score -= 6;
-  if (/\.d\.ts$|\.min\.|generated|migrations?\//.test(p)) score -= 8;
-  if (/(api|route|controller|handler|server|auth|login|session|token|crypto|db|database|query|sql|model|payment|upload|middleware|security|admin)/.test(p)) score += 4;
-  if (/(^|\/)(main|index|app|server|cli)\.\w+$/.test(p)) score += 3;
-  if (/^(src|lib|app|cmd|internal|pkg)\//.test(p)) score += 1;
-  if (size < 300) score -= 4;
-  score -= p.split("/").length * 0.3;
-  return score;
-}
 
 function batches(entries) {
   const out = [];

@@ -96,6 +96,9 @@ export interface GraphData {
   analyzedFiles: number;
   totalCodeFiles: number;
   warnings?: string[];
+  skippedFolders: string[];
+  partialFolders: string[];
+  failedFiles: number;
 }
 
 export interface Dependency {
