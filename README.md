@@ -65,13 +65,44 @@ All settings are environment variables; `.env.example` lists them.
 | `GEMINI_MODEL` | `gemini-flash-latest` | A Gemini model, or a comma-separated fallback list. |
 | `OPENROUTER_PROVIDER_SORT` | none | Paid models only: `throughput` (fast) or `price` (cheap). |
 | `AI_CONCURRENCY` | `2` | Max model calls running at once per key. Extra requests wait in a queue. |
+| `STORAGE_BACKEND` | `memory` | Storage backend: `memory`, `sqlite`, or `redis`. |
+| `SQLITE_PATH` | `.data/repobrowser.sqlite` | SQLite database file path when using the SQLite backend. |
+| `UPSTASH_REDIS_REST_URL` | none | Upstash Redis REST URL when using the Redis backend. |
+| `UPSTASH_REDIS_REST_TOKEN` | none | Upstash Redis REST token when using the Redis backend. |
 | `APP_URL` | `http://localhost:3000` | Sent to OpenRouter as the HTTP-Referer. |
+
+### Persistent storage
+
+The app supports three storage backends, configured with `STORAGE_BACKEND`:
+
+| Backend | Description | Best for |
+| --- | --- | --- |
+| `memory` | In-memory storage. Data is lost when the process restarts. | Local development and simple deployments. |
+| `sqlite` | Persistent local SQLite database. | Deployments with a persistent writable filesystem. |
+| `redis` | Upstash Redis REST storage with atomic quota counters and shared cache state. | Serverless and multi-instance deployments. |
+
+Memory is the default and requires no additional configuration.
+
+To use SQLite:
+
+```env
+STORAGE_BACKEND=sqlite
+SQLITE_PATH=.data/repobrowser.sqlite
+```
+
+To use Upstash Redis:
+
+```env
+STORAGE_BACKEND=redis
+UPSTASH_REDIS_REST_URL=https://your-redis-url
+UPSTASH_REDIS_REST_TOKEN=your-redis-token
+```
 
 ### Running a public demo
 
 Set `DEMO_MODE=true`. Your keys then only pay for AI on `DEMO_REPOS`, up to `DEMO_DAILY_LIMIT` requests per visitor and `DEMO_TOTAL_DAILY_LIMIT` in total each day (UTC). Results that are already cached cost nothing and don't count. Visitors who add their own key can use any repo, and their requests never touch your key or quota.
 
-OpenRouter allows 50 free-model requests a day on a key without credits, or 1000 a day once you've bought $10 of credits. Gemini's free tier has its own per-minute and per-day limits for each model. Keep `DEMO_TOTAL_DAILY_LIMIT` under your allowance. Setting both keys gives the demo more room, since one takes over when the other is rate-limited. The counters are kept in memory, so they reset on restart, and on a multi-instance host each instance counts separately.
+OpenRouter allows 50 free-model requests a day on a key without credits, or 1000 a day once you've bought $10 of credits. Gemini's free tier has its own per-minute and per-day limits for each model. Keep `DEMO_TOTAL_DAILY_LIMIT` under your allowance. Setting both keys gives the demo more room, since one takes over when the other is rate-limited. Quota counters use the configured storage backend. Memory counters reset on restart and are instance-local; SQLite counters persist in the database; Redis counters are shared atomically across instances.
 
 ### Models
 
@@ -94,7 +125,7 @@ AI only runs when you ask, so loading a repo doesn't spend any requests. Annotat
 
 ## How it works
 
-A repo URL is resolved to a commit SHA first, and every later request is keyed by that SHA. File contents, annotations, graphs, summaries and scans can therefore be cached in memory without going stale (`lib/cache.js`).
+A repo URL is resolved to a commit SHA first, and every later request is keyed by that SHA. File contents, annotations, graphs, summaries and scans are cached by commit SHA using the configured storage backend (`lib/cache.js`). Persistent backends allow cached results to survive application restarts.
 
 | Route | Purpose |
 | --- | --- |

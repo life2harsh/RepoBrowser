@@ -19,7 +19,7 @@ export async function POST(req) {
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const last = messages.at(-1);
     if (!last || last.role !== "user" || !String(last.content).trim()) return jsonError("No question provided", 400);
-    const access = resolveAccess(req, { owner, repo });
+    const access = await resolveAccess(req, { owner, repo });
 
     const history = messages.slice(-MAX_HISTORY - 1, -1).map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",

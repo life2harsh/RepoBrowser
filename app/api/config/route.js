@@ -10,7 +10,7 @@ export async function GET(req) {
       demo,
       demoRepos: demo ? demoRepos : [],
       perVisitor: demo ? perVisitor : null,
-      remaining: demo ? demoRemaining(req) : null,
+      remaining: demo ? await demoRemaining(req) : null,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -7,10 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/*.test.mjs"
+    "test": "node --test lib/*.test.mjs tests/*.test.js"
   },
   "dependencies": {
     "@types/react-syntax-highlighter": "^15.5.13",
+    "@upstash/redis": "^1.41.1",
+    "better-sqlite3": "^13.2.0",
     "next": "^16.1.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
@@ -20,6 +22,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

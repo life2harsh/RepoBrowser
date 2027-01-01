@@ -109,7 +109,13 @@ export async function POST(req) {
         // cached for that exact set of files, never under the commit's own key.
         const tree = await loadTree(owner, repo, sha);
         const key = analysisKey(owner, repo, sha, tree);
-        const cached = cache.get(key);
+        let cached;
+
+        try {
+          cached = await cache.get(key);
+        } catch (error) {
+          console.warn("Scan cache read failed:", error.message);
+        }
         if (cached) {
           send({ type: "start", files: cached.files, total: cached.total });
           send({ type: "findings", items: cached.findings });
@@ -121,7 +127,7 @@ export async function POST(req) {
 
         let access;
         try {
-          access = resolveAccess(req, { owner, repo });
+          access = await resolveAccess(req, { owner, repo });
         } catch (error) {
           send({ type: "error", message: error.message, code: error.code, fatal: true });
           close();
@@ -162,7 +168,17 @@ export async function POST(req) {
         }
         await Promise.all(Array.from({ length: Math.min(CONCURRENCY, work.length) }, worker));
 
-        if (!failed && !req.signal.aborted) cache.set(key, { files: selected, total: work.length, findings });
+        if (!failed && !req.signal.aborted) {
+          try {
+            await cache.set(key, {
+              files: selected,
+              total: work.length,
+              findings,
+            });
+          } catch (error) {
+            console.warn("Scan cache write failed:", error.message);
+          }
+        }
         send({ type: "done" });
       } catch (error) {
         send({ type: "error", message: error.message, fatal: true });
